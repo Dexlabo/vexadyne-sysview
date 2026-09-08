@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Vexadyne SysView
+GenericName=Cooler LCD Monitor
+Comment=System stats and theme control for the cooler LCD panel
+Exec=vexadyne-sysview
+Icon=trcc
+Terminal=false
+Categories=System;Monitor;
+Keywords=vexadyne;sysview;trcc;thermalright;lcd;cooler;aio;cpu;temperature;
+StartupNotify=true
+StartupWMClass=trcc-linux

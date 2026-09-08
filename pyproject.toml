@@ -3,9 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "trcc-linux"
+name = "vexadyne-sysview"
 version = "9.9.12"
-description = "Linux implementation of Thermalright LCD Control Center"
+description = "Vexadyne SysView — system monitoring for Linux cooler LCD panels"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.10"
@@ -102,7 +102,7 @@ dev = [
     "types-qrcode>=7.0",
 ]
 all = [
-    "trcc-linux[nvidia,wayland,hid,remote,dev]",
+    "vexadyne-sysview[nvidia,wayland,hid,remote,dev]",
 ]
 
 [project.urls]
@@ -112,8 +112,15 @@ Repository = "https://github.com/Lexonight1/thermalright-trcc-linux"
 Issues = "https://github.com/Lexonight1/thermalright-trcc-linux/issues"
 
 [project.scripts]
+# Vexadyne SysView entry points.  The Python package stays `trcc` deliberately —
+# renaming the module tree would conflict with every upstream merge, and upstream
+# is actively developed.  The command is ours; the internals track upstream.
+sysview = "trcc._entry:main"
+sysview-gui = "trcc.ui.cli.main:gui"
+
 # `trcc` runs the new top-level (formerly `trcc.next`).  The legacy tree
-# was moved to the `legacy` branch.
+# was moved to the `legacy` branch.  Kept as an alias so upstream docs, the
+# systemd unit, and existing muscle memory all keep working.
 trcc = "trcc._entry:main"
 trcc-gui = "trcc.ui.cli.main:gui"
 

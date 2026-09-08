@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Vexadyne SysView — stats ticker.
+#
+# Wraps `trcc display play` with device auto-detection, so the systemd unit does
+# not have to hardcode a VID:PID.  A packaged unit that names one user's device
+# is useless to everyone else.
+#
+# Override detection by setting VEXADYNE_DEVICE=VVVV:PPPP in the environment
+# (e.g. ~/.config/vexadyne/ticker.env, read by the unit).
+
+set -uo pipefail
+
+TRCC="${VEXADYNE_TRCC:-/usr/bin/trcc}"
+
+if [[ ! -x "$TRCC" ]]; then
+    echo "vexadyne-ticker: $TRCC not found or not executable" >&2
+    exit 127
+fi
+
+key="${VEXADYNE_DEVICE:-}"
+
+if [[ -z "$key" ]]; then
+    # `trcc detect` prints rows like "  0416:5408  Winbond Trofeo Vision …".
+    # Take the first key it reports.
+    key="$("$TRCC" detect 2>/dev/null \
+        | grep -oE '[0-9a-fA-F]{4}:[0-9a-fA-F]{4}' \
+        | head -1)"
+fi
+
+if [[ -z "$key" ]]; then
+    echo "vexadyne-ticker: no device detected — is it plugged in, and are the" >&2
+    echo "                 udev rules installed? (try: trcc doctor)" >&2
+    # Exit non-zero so systemd's Restart= backs off and retries rather than
+    # treating a missing device as success.
+    exit 1
+fi
+
+echo "vexadyne-ticker: driving $key"
+exec "$TRCC" display play "$key"

@@ -1,0 +1,128 @@
+# Maintainer: messmore_3 <mmkmeadors@gmail.com>
+#
+# Vexadyne SysView — an Arch-native package, deliberately NOT an AppImage.
+# The app needs udev rules in /usr/lib/udev/rules.d, a modprobe drop-in, and a
+# systemd user unit; none of that can live inside a portable bundle, and Qt in
+# an AppImage would be a ~500 MB download for something pacman already has.
+#
+# Builds from the local fork checkout, branch `vexadyne`.
+#   cd packaging/arch-vexadyne && makepkg -si
+
+pkgname=vexadyne-sysview
+pkgver=9.9.12
+pkgrel=1
+pkgdesc="Vexadyne SysView — system monitoring for Linux cooler LCD panels"
+arch=('any')
+url="https://github.com/Lexonight1/thermalright-trcc-linux"
+license=('GPL-3.0-or-later')
+
+# Installs /usr/bin/trcc, so it cannot coexist with the upstream package.
+conflicts=('trcc-linux')
+provides=('trcc-linux')
+
+depends=(
+    'python'
+    'pyside6'
+    'python-numpy'
+    'python-psutil'
+    'python-pyusb'
+    'python-hidapi'
+    'python-click'
+    'python-typer'
+    'python-fastapi'
+    'python-prompt_toolkit'
+    'portaudio'
+    'libusb'
+    'sg3_utils'
+)
+# python-uvicorn + python-sounddevice are not in the official Arch repos —
+# bundled via pip in package().
+optdepends=(
+    '7zip: theme archive extraction'
+    'ffmpeg: video and GIF playback'
+    'python-nvidia-ml-py: NVIDIA GPU sensor support'
+    'python-dbus: Wayland session support'
+    'python-gobject: Wayland session support'
+)
+makedepends=(
+    'git'
+    'python-build'
+    'python-installer'
+    'python-hatchling'
+    'python-pip'
+)
+
+# Built from the local checkout's WORKING TREE, not a git ref — so uncommitted
+# fork work packages correctly.  Swap this for a git+file:// or a release
+# tarball source once the branch is committed and you want reproducible builds.
+_repo="${_repo:-$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../.." && pwd)}"
+source=()
+sha256sums=()
+
+prepare() {
+    rm -rf "${srcdir}/${pkgname}"
+    mkdir -p "${srcdir}/${pkgname}"
+    # tar-pipe rather than cp -a: skips the 753 MB .git, the dev venv, and any
+    # previous makepkg output, which would otherwise be copied into itself.
+    tar -C "${_repo}" \
+        --exclude=.git \
+        --exclude=.venv \
+        --exclude=dist \
+        --exclude=build \
+        --exclude=src \
+        --exclude=pkg \
+        --exclude='*.egg-info' \
+        --exclude=__pycache__ \
+        -cf - . | tar -C "${srcdir}/${pkgname}" -xf -
+    # `--exclude=src` above strips makepkg's own src/ dirs from packaging/;
+    # the real source tree must come back.
+    tar -C "${_repo}" -cf - src | tar -C "${srcdir}/${pkgname}" -xf -
+}
+
+build() {
+    cd "${srcdir}/${pkgname}"
+    python -m build --wheel --no-isolation
+}
+
+package() {
+    cd "${srcdir}/${pkgname}"
+    python -m installer --destdir="${pkgdir}" dist/*.whl
+
+    # Dependency not packaged for Arch.
+    pip install --root="${pkgdir}" --prefix=/usr --no-deps uvicorn
+
+    # --- hardware access -------------------------------------------------
+    install -Dm644 packaging/udev/99-trcc-lcd.rules \
+        "${pkgdir}/usr/lib/udev/rules.d/99-trcc-lcd.rules"
+    install -Dm644 packaging/modprobe/trcc-lcd.conf \
+        "${pkgdir}/usr/lib/modprobe.d/trcc-lcd.conf"
+    install -Dm644 packaging/modprobe/trcc-sg.conf \
+        "${pkgdir}/usr/lib/modules-load.d/trcc-sg.conf"
+
+    # --- Vexadyne SysView launcher + ticker ------------------------------
+    install -Dm755 packaging/vexadyne/vexadyne-sysview \
+        "${pkgdir}/usr/bin/vexadyne-sysview"
+    install -Dm755 packaging/vexadyne/vexadyne-ticker \
+        "${pkgdir}/usr/bin/vexadyne-ticker"
+    install -Dm644 packaging/vexadyne/vexadyne-ticker.service \
+        "${pkgdir}/usr/lib/systemd/user/vexadyne-ticker.service"
+    install -Dm644 packaging/vexadyne/vexadyne-sysview.desktop \
+        "${pkgdir}/usr/share/applications/vexadyne-sysview.desktop"
+
+    # --- icons -----------------------------------------------------------
+    for size in 256 128 64 48 32 24 16; do
+        install -Dm644 "src/trcc/assets/icons/trcc_${size}x${size}.png" \
+            "${pkgdir}/usr/share/icons/hicolor/${size}x${size}/apps/trcc.png"
+    done
+
+    # --- privileged helpers ----------------------------------------------
+    install -Dm644 src/trcc/assets/com.github.lexonight1.trcc.policy \
+        "${pkgdir}/usr/share/polkit-1/actions/com.github.lexonight1.trcc.policy"
+    install -Dm755 src/trcc/assets/trcc-imc "${pkgdir}/usr/bin/trcc-imc"
+    install -Dm644 src/trcc/assets/trcc-quirk-fix.service \
+        "${pkgdir}/usr/lib/systemd/system/trcc-quirk-fix.service"
+
+    # --- docs / licence ---------------------------------------------------
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 FORK.md "${pkgdir}/usr/share/doc/${pkgname}/FORK.md"
+}

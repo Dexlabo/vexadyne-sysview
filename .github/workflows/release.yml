@@ -193,10 +193,12 @@ jobs:
           /usr/share/selinux/packages/trcc_usb/trcc_usb.pp
           /usr/lib/systemd/system/trcc-quirk-fix.service
           ${SITELIB}/trcc/
-          ${SITELIB}/trcc_linux-*.dist-info/
+          ${SITELIB}/vexadyne_sysview-*.dist-info/
           ${SITELIB}/pynvml.py
           ${SITELIB}/__pycache__/pynvml.*
           ${SITELIB}/nvidia_ml_py-*.dist-info/
+          /usr/bin/sysview
+          /usr/bin/sysview-gui
           /usr/bin/trcc
           /usr/bin/trcc-gui
           /usr/bin/trcc-lcd

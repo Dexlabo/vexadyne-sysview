@@ -209,7 +209,7 @@ trcc status [OPTIONS]
 
 ### `trcc version`
 
-Print the installed TRCC version.
+Print the installed Vexadyne SysView version.
 
 ```bash
 trcc version

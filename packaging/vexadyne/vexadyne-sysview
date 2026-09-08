@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Vexadyne SysView — GUI launcher.
+#
+# Only one process may hold the LCD's USB interface.  The stats ticker holds it
+# permanently, so launching the GUI on top of it hangs forever on the splash
+# (the bootstrap blocks in discover_and_connect rather than reporting the device
+# is busy).
+#
+# So: stand the ticker down, run the GUI, and bring it back when the window
+# closes — including on crash or kill, via the EXIT trap.
+
+set -uo pipefail
+
+TRCC="${VEXADYNE_TRCC:-/usr/bin/trcc}"
+SVC="vexadyne-ticker.service"
+
+if [[ ! -x "$TRCC" ]]; then
+    command -v notify-send >/dev/null && notify-send -u critical \
+        "Vexadyne SysView" "trcc binary not found at $TRCC"
+    echo "vexadyne-sysview: $TRCC missing or not executable" >&2
+    exit 127
+fi
+
+# Only restore the ticker if WE stopped it — if it was already off, the user
+# turned it off on purpose and we should leave it that way.
+was_active=0
+if systemctl --user is-active --quiet "$SVC" 2>/dev/null; then
+    was_active=1
+fi
+
+restore_ticker() {
+    if [[ "$was_active" == 1 ]]; then
+        systemctl --user start "$SVC" >/dev/null 2>&1 || true
+    fi
+}
+trap restore_ticker EXIT
+
+if [[ "$was_active" == 1 ]]; then
+    systemctl --user stop "$SVC" >/dev/null 2>&1 || true
+    # Give the ticker a moment to release the USB interface before the GUI
+    # reaches for it; racing it puts us straight back in the hung splash.
+    sleep 1
+fi
+
+# NOT `exec`: exec replaces this shell, taking the EXIT trap with it, and the
+# ticker would never come back.  Run the GUI as a child and wait on it instead,
+# forwarding signals so closing/killing the launcher closes the GUI too.
+#
+# qtgui, not gui: `gui` is upstream's legacy Windows-style port, still marked
+# "port in progress" with a placeholder content area.
+"$TRCC" qtgui "$@" &
+gui_pid=$!
+
+trap 'kill -TERM "$gui_pid" 2>/dev/null || true' INT TERM
+
+wait "$gui_pid"
+exit $?

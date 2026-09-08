@@ -516,10 +516,10 @@ def _alias_sensors() -> None:
 
 @app.command("version", rich_help_panel="Diagnostics")
 def _version() -> None:
-    """Print the installed TRCC version."""
+    """Print the installed Vexadyne SysView version."""
     log.info("cli version")
-    from ...__version__ import __version__
-    typer.echo(f"trcc {__version__}")
+    from ...__version__ import __product__, __version__
+    typer.echo(f"{__product__} {__version__}")
 
 
 def _version_callback(value: bool) -> None:
@@ -538,8 +538,8 @@ def _version_callback(value: bool) -> None:
     """
     if not value:
         return
-    from ...__version__ import __version__
-    typer.echo(f"trcc {__version__}")
+    from ...__version__ import __product__, __version__
+    typer.echo(f"{__product__} {__version__}")
     raise typer.Exit
 
 

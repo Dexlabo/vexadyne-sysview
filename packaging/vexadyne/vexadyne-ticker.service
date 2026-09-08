@@ -1,0 +1,21 @@
+[Unit]
+Description=Vexadyne SysView LCD stats ticker
+Documentation=man:trcc(1)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+# Optional overrides, e.g. VEXADYNE_DEVICE=0416:5408 to pin a specific panel
+# when more than one is attached.  Absent file is not an error.
+EnvironmentFile=-%h/.config/vexadyne/ticker.env
+ExecStart=/usr/bin/vexadyne-ticker
+
+# The USB device may not be enumerated yet at login, and only one process can
+# hold the interface — so back off and retry rather than failing permanently.
+Restart=always
+RestartSec=5
+StartLimitBurst=0
+
+[Install]
+WantedBy=default.target

@@ -38,19 +38,29 @@ def _declared_scripts() -> set[str]:
     return set(project.get("scripts", {})) | set(project.get("gui-scripts", {}))
 
 
+# Console-script name prefixes this fork ships.  Upstream hardcoded "trcc" here;
+# Vexadyne SysView adds `sysview`/`sysview-gui` alongside the retained `trcc`
+# aliases, and a prefix the regex cannot see reads as "not packaged" no matter
+# what release.yml says.
+_BIN_PREFIXES = ("trcc", "sysview")
+_PREFIX_RE = "|".join(_BIN_PREFIXES)
+
+
 def _packaged_binaries() -> set[str]:
-    """``trcc*`` binary names hardcoded in the packaging specs:
+    """Console-script binary names hardcoded in the packaging specs:
     release.yml's RPM ``%files`` (``/usr/bin/<name>``) + DEB wrapper loops
     (``for cmd in <names>; do``), AND the standalone RPM spec's ``%files``
     (``%{_bindir}/<name>``).  The Arch build installs the wheel directly
     (globs ``trcc*``), so it has no hardcoded list to drift."""
     text = _RELEASE_YML.read_text(encoding="utf-8")
-    names = set(re.findall(r"/usr/bin/(trcc[A-Za-z0-9_-]*)", text))
+    names = set(re.findall(rf"/usr/bin/((?:{_PREFIX_RE})[A-Za-z0-9_-]*)", text))
     for group in re.findall(r"for cmd in ([A-Za-z0-9 _-]+?);\s*do", text):
-        names |= {tok for tok in group.split() if tok.startswith("trcc")}
+        names |= {tok for tok in group.split() if tok.startswith(_BIN_PREFIXES)}
     if _RPM_SPEC.is_file():
         spec = _RPM_SPEC.read_text(encoding="utf-8")
-        names |= set(re.findall(r"%\{_bindir\}/(trcc[A-Za-z0-9_-]*)", spec))
+        names |= set(
+            re.findall(rf"%\{{_bindir\}}/((?:{_PREFIX_RE})[A-Za-z0-9_-]*)", spec),
+        )
     return names
 
 
