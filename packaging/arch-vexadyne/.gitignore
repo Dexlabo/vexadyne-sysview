@@ -1,6 +1,8 @@
 # makepkg working directories and output — never committed.
 pkg/
 src/
+# bare clone makepkg leaves behind for git sources
+vexadyne-sysview/
 *.pkg.tar.zst
 *.pkg.tar.xz
 *.tar.gz
