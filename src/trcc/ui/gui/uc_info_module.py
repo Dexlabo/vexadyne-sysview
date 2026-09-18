@@ -1,7 +1,9 @@
 """
 PyQt6 UCInfoModule - Compact hardware sensor display bar.
 
-Shows 4 sensor boxes (CPU temp, GPU temp, CPU%, GPU%) above the preview.
+Shows 4 sensor boxes (CPU temp, GPU temp, CPU usage, GPU usage) above the
+preview.  The usage boxes also show their matching current clock speed so a
+reader can associate each percentage with the CPU or GPU frequency.
 Matches Windows TRCC Information Module functionality.
 """
 
@@ -13,22 +15,23 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 log = logging.getLogger(__name__)
 
-# Default sensors: (metric_key, label, color)
+# Default sensors: (metric_key, label, color, optional detail metric key)
 DEFAULT_SENSORS = [
-    ('cpu_temp', 'CPU Temp', '#FF6B6B'),
-    ('gpu_temp', 'GPU Temp', '#4ECDC4'),
-    ('cpu_percent', 'CPU %', '#45B7D1'),
-    ('gpu_usage', 'GPU %', '#96CEB4'),
+    ('cpu_temp', 'CPU Temp', '#FF6B6B', None),
+    ('gpu_temp', 'GPU Temp', '#4ECDC4', None),
+    ('cpu_percent', 'CPU Usage', '#45B7D1', 'cpu_freq'),
+    ('gpu_usage', 'GPU Usage', '#96CEB4', 'gpu_clock'),
 ]
 
 
 class SensorBox(QFrame):
-    """Single sensor display box with name and value."""
+    """Single sensor display box with a name, optional detail, and value."""
 
-    def __init__(self, label, color, parent=None):
+    def __init__(self, label, color, detail_metric_key=None, parent=None):
         super().__init__(parent)
         self.color = color
         self.metric_key = ''
+        self.detail_metric_key = detail_metric_key
         log.info("SensorBox.__init__: label=%r color=%s", label, color)
 
         self.setStyleSheet(
@@ -46,10 +49,19 @@ class SensorBox(QFrame):
         )
         layout.addWidget(self.name_label)
 
+        self.detail_label = QLabel('', self)
+        self.detail_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.detail_label.setStyleSheet(
+            "color: #B8B8B8; font-size: 8pt; background: transparent; border: none;"
+        )
+        self.detail_label.setVisible(detail_metric_key is not None)
+        layout.addWidget(self.detail_label)
+
         self.value_label = QLabel("--")
         self.value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        value_font_size = 14 if detail_metric_key is not None else 16
         self.value_label.setStyleSheet(
-            f"color: {color}; font-size: 16pt; font-weight: bold;"
+            f"color: {color}; font-size: {value_font_size}pt; font-weight: bold;"
             " background: transparent; border: none;"
         )
         layout.addWidget(self.value_label)
@@ -83,8 +95,8 @@ class UCInfoModule(QWidget):
         layout.setContentsMargins(8, 4, 8, 4)
         layout.setSpacing(8)
 
-        for key, label, color in DEFAULT_SENSORS:
-            box = SensorBox(label, color)
+        for key, label, color, detail_metric_key in DEFAULT_SENSORS:
+            box = SensorBox(label, color, detail_metric_key)
             box.metric_key = key
             layout.addWidget(box)
             self._sensor_boxes[key] = box
@@ -123,6 +135,14 @@ class UCInfoModule(QWidget):
             else:
                 box.value_label.setText("--")
                 missing.append(key)
+            if box.detail_metric_key:
+                detail = getattr(metrics, box.detail_metric_key, None)
+                if isinstance(detail, (int, float)) and detail > 0:
+                    detail_txt = f"{detail:.0f} MHz"
+                    box.detail_label.setText(detail_txt)
+                    rendered.append(f"{box.detail_metric_key}={detail_txt}")
+                else:
+                    box.detail_label.setText("--")
         if missing:
             # Warn loudly — a readings/canonical-field mismatch is silent
             # otherwise.  Include a sample of available keys so reporters
