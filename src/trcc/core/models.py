@@ -685,7 +685,7 @@ POWER_BAR_WARN = 0.60    # fraction of rated_w where green turns yellow
 POWER_BAR_HOT = 0.85     # fraction of rated_w where yellow turns red
 POWER_BAR_COLORS: dict[str, tuple[int, int, int]] = {
     "good": (46, 204, 113),
-    "warn": (241, 196, 15),
+    "warn": (255, 87, 20),     # fire red-orange
     "hot": (231, 76, 60),
 }
 POWER_BAR_TRACK = (24, 24, 32)        # unfilled part of each segment
