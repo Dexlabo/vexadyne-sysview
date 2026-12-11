@@ -24,10 +24,12 @@ import threading
 import time
 from pathlib import Path
 
+from ...core.logs import per_frame
 from ...core.ports import CpuSource, DiskSource, DramSource, FanSource, GpuSource
 from .psutil_sources import PsutilCpu
 
 log = logging.getLogger(__name__)
+frame_log = per_frame(__name__)
 
 
 _HWMON_ROOT = Path("/sys/class/hwmon")
@@ -169,8 +171,17 @@ class HwmonDevice:
         return (val / 255.0 * 100.0) if val is not None else None
 
     def read_power(self, idx: int = 1) -> float | None:
-        """powerN_average reports μW; return W."""
+        """powerN_average reports μW; return W.
+
+        Falls back to ``powerN_input`` — amdgpu on APUs (Raphael and newer
+        iGPUs) and on recent kernels exposes only the instantaneous
+        ``power1_input``, so reading ``_average`` alone reported no power.
+        """
         val = _read_int(self.path / f"power{idx}_average")
+        if val is None:
+            val = _read_int(self.path / f"power{idx}_input")
+            frame_log.debug("read_power(%s): power%d_average missing, "
+                            "power%d_input=%s", self.driver, idx, idx, val)
         return val / 1_000_000.0 if val is not None else None
 
 

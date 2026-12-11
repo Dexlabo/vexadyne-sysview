@@ -46,6 +46,11 @@ command are ours; the internals track upstream so improvements keep flowing in.
   hardcoded to a `trcc` prefix, so any fork-named script read as "not packaged".
   Now driven by `_BIN_PREFIXES`.
 - Regenerated `doc/REFERENCE_CLI.md` and `man/man1/trcc.1`.
+- Power bar: a thin CPU · GPU · iGPU wattage strip along the bottom of every
+  LCD frame and the System Info view — numbered watts, filled 0-100% of each
+  part's rated max, green/yellow/red at 60%/85% (`POWER_BAR_*` in
+  `core/models.py`, `DisplayService._draw_power_bar`, `PowerBarStrip`).
+  Adds a `gpu:igpu:power` sensor alias and an hwmon `power1_input` fallback.
 - _(features to come)_
 
 ### Test baseline

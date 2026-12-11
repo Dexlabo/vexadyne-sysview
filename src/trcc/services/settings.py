@@ -429,6 +429,14 @@ class Settings:
             self.for_device(key).split_mode = mode
             self._save()
 
+    def set_power_bar(self, key: str, enabled: bool) -> None:
+        """Show / hide the SysView wattage bar along the frame bottom."""
+        log.info("set_power_bar: key=%s %s -> %s", key,
+                 self.for_device(key).power_bar, enabled)
+        with self._lock:
+            self.for_device(key).power_bar = enabled
+            self._save()
+
     # ── LED-device settings ───────────────────────────────────────────
 
     def for_led(self, key: str) -> LedDeviceSettings:

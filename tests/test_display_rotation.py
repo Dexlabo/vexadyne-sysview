@@ -768,6 +768,8 @@ def test_landscape_only_theme_composes_landscape_then_rotates_whole(
     profile = get_profile(58)          # 320×240 rotate, jpeg=False
     display = _display_real(renderer, tmp_home)
     display._settings.for_device(info.key).orientation = orientation
+    # These pin overlay-element draws; the SysView power bar is its own layer.
+    display._settings.for_device(info.key).power_bar = False
 
     display.build_frame(info=info, theme=_landscape_dc_theme(0), sensors={},
                         profile=profile)
@@ -793,6 +795,8 @@ def test_cloud_portrait_theme_still_composes_portrait_no_rotate(
     profile = get_profile(58)
     display = _display_real(renderer, tmp_home)
     display._settings.for_device(info.key).orientation = 90
+    # These pin overlay-element draws; the SysView power bar is its own layer.
+    display._settings.for_device(info.key).power_bar = False
 
     display.build_frame(info=info, theme=_landscape_dc_theme(90), sensors={},
                         profile=profile)
@@ -813,6 +817,8 @@ def test_landscape_theme_at_orientation_0_is_unchanged(
     profile = get_profile(58)
     display = _display_real(renderer, tmp_home)
     display._settings.for_device(info.key).orientation = 0
+    # These pin overlay-element draws; the SysView power bar is its own layer.
+    display._settings.for_device(info.key).power_bar = False
 
     display.build_frame(info=info, theme=_landscape_dc_theme(0), sensors={},
                         profile=profile)

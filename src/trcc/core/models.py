@@ -651,6 +651,46 @@ class DeviceSettings:
     slideshow_enabled: bool = False
     slideshow_interval_s: float = 60.0
     slideshow_themes: list[str] = field(default_factory=list)
+    # Vexadyne SysView power bar — a thin CPU · GPU · iGPU wattage strip
+    # along the bottom of every frame (``POWER_BAR_PARTS``).  On by default.
+    power_bar: bool = True
+
+
+# =========================================================================
+# Power bar (Vexadyne SysView) — thin wattage strip along the frame bottom
+# =========================================================================
+
+
+@dataclass(frozen=True, slots=True)
+class PowerBarPart:
+    """One segment of the power bar: what it reads and its rated max.
+
+    ``rated_w`` is the part's rated power; the segment fills 0-100% of it
+    and its colour comes from that same fraction (``POWER_BAR_WARN`` /
+    ``POWER_BAR_HOT``).  A sensor key with no reading draws as 0 W — which
+    is exactly the "no iGPU" case, since ``gpu:igpu:power`` only exists when
+    the aggregator finds an integrated GPU.
+    """
+    label: str
+    sensor_key: str
+    rated_w: float
+
+
+POWER_BAR_PARTS: tuple[PowerBarPart, ...] = (
+    PowerBarPart("CPU", "cpu:power", 170.0),           # Ryzen 9 9950X3D TDP
+    PowerBarPart("GPU", "gpu:primary:power", 575.0),   # RTX 5090 TGP
+    PowerBarPart("iGPU", "gpu:igpu:power", 15.0),
+)
+POWER_BAR_WARN = 0.60    # fraction of rated_w where green turns yellow
+POWER_BAR_HOT = 0.85     # fraction of rated_w where yellow turns red
+POWER_BAR_COLORS: dict[str, tuple[int, int, int]] = {
+    "good": (46, 204, 113),
+    "warn": (241, 196, 15),
+    "hot": (231, 76, 60),
+}
+POWER_BAR_TRACK = (24, 24, 32)        # unfilled part of each segment
+POWER_BAR_HEIGHT_FRACTION = 0.07      # bar height as a share of frame height
+POWER_BAR_MIN_HEIGHT = 12             # px — keeps labels legible on 240x240
 
 
 # =========================================================================

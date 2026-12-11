@@ -29,6 +29,13 @@ from ..core.geometry import content_is_portrait, plan_orientation
 from ..core.logs import per_frame
 from ..core.models import (
     MEDIA,
+    POWER_BAR_COLORS,
+    POWER_BAR_HEIGHT_FRACTION,
+    POWER_BAR_HOT,
+    POWER_BAR_MIN_HEIGHT,
+    POWER_BAR_PARTS,
+    POWER_BAR_TRACK,
+    POWER_BAR_WARN,
     RENDER_CACHE_MAX_BYTES,
     SPLIT_OVERLAY_MAP,
     DeviceSettings,
@@ -53,6 +60,47 @@ from .settings import Settings
 
 log = logging.getLogger(__name__)
 frame_log = per_frame(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class PowerBarSegment:
+    """One resolved power-bar segment: what to label, fill and colour."""
+    label: str
+    watts: float
+    fraction: float   # 0.0-1.0 of the part's rated watts
+    level: str        # key into POWER_BAR_COLORS
+
+    @property
+    def text(self) -> str:
+        return f"{self.label} {self.watts:.0f}W"
+
+
+def power_bar_level(fraction: float) -> str:
+    """Green under ``POWER_BAR_WARN``, yellow to ``POWER_BAR_HOT``, then red."""
+    frame_log.debug("power_bar_level: fraction=%.3f", fraction)
+    if fraction >= POWER_BAR_HOT:
+        return "hot"
+    if fraction >= POWER_BAR_WARN:
+        return "warn"
+    return "good"
+
+
+def power_bar_segments(sensors: dict[str, float]) -> list[PowerBarSegment]:
+    """Resolve every ``POWER_BAR_PARTS`` entry against one sensor reading.
+
+    A missing key reads as 0 W (no iGPU, or a locked RAPL counter) and the
+    fill is clamped to 0-100% of the part's rated watts.
+    """
+    segments: list[PowerBarSegment] = []
+    for part in POWER_BAR_PARTS:
+        watts = max(0.0, float(sensors.get(part.sensor_key, 0.0)))
+        fraction = min(1.0, watts / part.rated_w) if part.rated_w > 0 else 0.0
+        segments.append(PowerBarSegment(part.label, watts, fraction,
+                                        power_bar_level(fraction)))
+    frame_log.debug("power_bar_segments: %s",
+                    ", ".join(f"{g.text} {g.fraction:.0%} {g.level}"
+                              for g in segments))
+    return segments
 
 
 
@@ -564,6 +612,10 @@ class DisplayService:
             overlay_surface = self._build_overlay(
                 info, theme, sensors, visual_size, clock,
             )
+            if self._settings.for_device(info.key).power_bar:
+                overlay_surface = self._draw_power_bar(
+                    overlay_surface, sensors, visual_size,
+                )
         # The two-layer decision the whole cache design exists for: a video
         # theme's bg cycles and its overlay moves with the sensors, so the pair
         # is what says whether a tick paid a dict lookup or a JPEG decode plus
@@ -1304,7 +1356,64 @@ class DisplayService:
                         len(sensor_tuple), len(clock_tuple), len(user_sig),
                         s.temp_unit, visual_size)
         return (id(theme.config), visual_size, sensor_tuple, clock_tuple,
-                user_sig, s.temp_unit)
+                user_sig, s.temp_unit, s.power_bar)
+
+    # ── Power bar (Vexadyne SysView) ──────────────────────────────────
+
+    def _draw_power_bar(
+        self,
+        surface: Any,
+        sensors: dict[str, float],
+        visual_size: tuple[int, int],
+    ) -> Any:
+        """Paint the thin CPU · GPU · iGPU wattage strip along the bottom.
+
+        Drawn into the overlay layer, so it rides the overlay cache (which
+        already rebuilds when sensors move) and shows identically on the
+        device and in the GUI preview.
+        """
+        width, height = visual_size
+        bar_h = max(POWER_BAR_MIN_HEIGHT,
+                    round(height * POWER_BAR_HEIGHT_FRACTION))
+        top = height - bar_h
+        segments = power_bar_segments(sensors)
+        seg_w = width // len(segments)
+        pad = 2
+        font = max(7, round(bar_h * 0.55))
+        frame_log.debug("_draw_power_bar: %dx%d bar_h=%d seg_w=%d font=%d",
+                        width, height, bar_h, seg_w, font)
+        surface = self._r.composite(
+            surface, self._r.create_surface(width, bar_h, (0, 0, 0, 190)),
+            position=(0, top),
+        )
+        for i, seg in enumerate(segments):
+            x = i * seg_w + pad
+            inner_w = seg_w - 2 * pad
+            inner_h = bar_h - 2 * pad
+            if inner_w <= 0 or inner_h <= 0:
+                frame_log.debug("_draw_power_bar: %s skipped (no room)",
+                                seg.label)
+                continue
+            surface = self._r.composite(
+                surface, self._r.create_surface(inner_w, inner_h,
+                                                POWER_BAR_TRACK),
+                position=(x, top + pad),
+            )
+            fill_w = round(inner_w * seg.fraction)
+            if fill_w > 0:
+                surface = self._r.composite(
+                    surface,
+                    self._r.create_surface(fill_w, inner_h,
+                                           POWER_BAR_COLORS[seg.level]),
+                    position=(x, top + pad),
+                )
+            # 1px dark shadow keeps white labels readable on the yellow fill.
+            cx, cy = x + inner_w // 2, top + bar_h // 2
+            self._r.draw_text(surface, cx + 1, cy + 1, seg.text, "#000000",
+                              font, bold=True)
+            self._r.draw_text(surface, cx, cy, seg.text, "#FFFFFF",
+                              font, bold=True)
+        return surface
 
     # ── Split-mode overlay (Dynamic Island / Levita widescreen) ───────
 

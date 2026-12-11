@@ -431,6 +431,18 @@ class BaselineSensors(SensorEnumerator):
                 _store(r, "gpu:primary:vram_used", vram_used)
                 _store(r, "gpu:primary:vram_total", vram_total)
 
+        # iGPU power alias for the SysView power bar — the first integrated
+        # GPU that isn't already the primary.  No iGPU → no key, and the bar
+        # reads a missing key as 0 W.
+        igpu = next((g for g in self._gpus
+                     if not g.is_discrete and g is not primary), None)
+        if igpu is not None:
+            idx = self._gpus.index(igpu)
+            frame_log.debug("_poll_once: igpu alias -> gpu:%d (%s)", idx, igpu.key)
+            _store(r, "gpu:igpu:power", r.get(f"gpu:{idx}:power"))
+        else:
+            frame_log.debug("_poll_once: no integrated GPU — gpu:igpu:power absent")
+
         # Fans
         for fan in self._fans:
             _store(r, f"fan:{fan.key}:rpm",

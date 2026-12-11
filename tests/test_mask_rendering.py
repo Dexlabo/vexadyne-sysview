@@ -380,6 +380,7 @@ def test_theme_only_draws_each_element_once(
     renderer: RecordingRenderer, settings: Settings, tmp_home: Path,
 ) -> None:
     """With no user edits the theme's one label draws exactly once."""
+    settings.set_power_bar(_KEY, False)   # the power bar is its own layer
     _display_real(renderer, settings, tmp_home).build_frame(
         info=_info(), theme=_theme_with_one_label(tmp_home), sensors={},
     )
@@ -399,6 +400,7 @@ def test_user_edit_replaces_theme_element_no_duplicate(
     settings.set_user_overlay_elements(_KEY, [
         OverlayElement(id="t0", type="text", x=50, y=50, text="CPU"),
     ])
+    settings.set_power_bar(_KEY, False)   # the power bar is its own layer
     _display_real(renderer, settings, tmp_home).build_frame(
         info=_info(), theme=_theme_with_one_label(tmp_home), sensors={},
     )

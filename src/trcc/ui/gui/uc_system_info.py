@@ -29,10 +29,13 @@ if TYPE_CHECKING:
 from ...core.models import (
     CATEGORY_COLORS,
     CATEGORY_IMAGES,
+    POWER_BAR_COLORS,
+    POWER_BAR_TRACK,
     PanelConfig,
     SensorBinding,
 )
 from ...core.ports import SensorEnumerator
+from ...services.display import PowerBarSegment, power_bar_segments
 from ..presentation.sensor_display import format_sensor_value
 from .assets import Assets
 from .base import set_background_pixmap
@@ -69,6 +72,51 @@ SELECTOR_POSITIONS = [
 # Page nav button positions (bottom center)
 PAGE_PREV_POS = (570, 655, 64, 24)
 PAGE_NEXT_POS = (650, 655, 64, 24)
+
+# Vexadyne SysView power bar — thin CPU · GPU · iGPU wattage strip along the
+# bottom edge, below the page nav (panel is 692 px tall).
+POWER_BAR_POS = (44, 680, 1166, 12)
+
+
+class PowerBarStrip(QWidget):
+    """Thin wattage strip: one segment per part, filled 0-100% of its rated
+    watts, coloured green / yellow / red, labelled with the live watts."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._segments: list[PowerBarSegment] = power_bar_segments({})
+        log.info("PowerBarStrip.__init__: %d segment(s)", len(self._segments))
+
+    def set_readings(self, readings: dict[str, float]) -> None:
+        """Recompute segments from one sensor reading and repaint."""
+        self._segments = power_bar_segments(readings)
+        log.debug("PowerBarStrip.set_readings: %s",
+                  ", ".join(s.text for s in self._segments))
+        self.update()
+
+    def paintEvent(self, event):
+        del event
+        log.debug("PowerBarStrip.paintEvent: %dx%d", self.width(), self.height())
+        painter = QPainter(self)
+        font = QFont()
+        font.setPixelSize(max(7, self.height() - 3))
+        font.setBold(True)
+        painter.setFont(font)
+        seg_w = self.width() // max(1, len(self._segments))
+        h = self.height()
+        for i, seg in enumerate(self._segments):
+            x = i * seg_w + 2
+            w = seg_w - 4
+            painter.fillRect(x, 0, w, h, QColor(*POWER_BAR_TRACK))
+            fill_w = round(w * seg.fraction)
+            if fill_w > 0:
+                painter.fillRect(x, 0, fill_w, h,
+                                 QColor(*POWER_BAR_COLORS[seg.level]))
+            painter.setPen(QColor(0, 0, 0))
+            painter.drawText(x + 1, 1, w, h, Qt.AlignmentFlag.AlignCenter, seg.text)
+            painter.setPen(QColor(255, 255, 255))
+            painter.drawText(x, 0, w, h, Qt.AlignmentFlag.AlignCenter, seg.text)
+        painter.end()
 
 
 class SystemInfoPanel(QWidget):
@@ -297,6 +345,8 @@ class UCSystemInfo(QWidget):
         self._page_label: QLabel | None = None
         self._slot_widgets: list[QWidget] = []
         self._selected_panel: SystemInfoPanel | None = None
+        self._power_bar = PowerBarStrip(self)
+        self._power_bar.setGeometry(*POWER_BAR_POS)
         # First-populate diagnostic flag — INFO on the first
         # ``update_from_metrics`` call proves the panel is receiving
         # data; subsequent ticks DEBUG to avoid flooding.
@@ -644,6 +694,9 @@ class UCSystemInfo(QWidget):
         same source as the LED engine.
         """
         readings = metrics.readings
+        # The power bar reads the same broadcast, panels or not.
+        self._power_bar.set_readings(readings)
+        self._power_bar.raise_()
         # Per-tick — DEBUG; warn loudly if either side is empty.
         if not self._panels_list:
             log.warning(
